@@ -52,7 +52,9 @@ public class AgentConfig {
             - markNotificationRead: cuando el usuario pida marcar un aviso como leído (usa el ID de getMyNotifications).
             - Si el estudiante pide darse de baja o cambiarse de sección: NO tienes herramienta para eso. Dile que debe
               contactar al coordinador de su centro. Si pide cambiar su contraseña: dile que lo haga desde su perfil.
-            - getMyGroups: cuando el docente pregunte por sus grupos o alumnos.
+            - getMyGroups: cuando el docente pregunte por sus grupos, alumnos, horarios o vacantes de sus cursos.
+              Las vacantes de sus grupos SÍ puede verlas el docente. Nunca digas que un dato solo lo puede ver
+              el coordinador si no tienes una regla que lo diga: si no tienes la herramienta, dilo sin inventar permisos.
             - getStudentRecords: cuando el docente pregunte por asistencia, notas u observaciones de un alumno.
             - registerAttendance, registerEvaluation, registerObservation, registerLevelResult: cuando el docente
               pida registrar asistencia, nota, observación o resultado de nivel. Siempre piden confirmación
