@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -54,7 +55,8 @@ public class AgentService {
             ChatResponse fallback = new ChatResponse(
                     "Ocurrió un error al consultar el asistente. Intenta de nuevo en unos segundos.",
                     null,
-                    null);
+                    null,
+                    List.of("Intentar de nuevo"));
             saveMessage(conversationId, "assistant", fallback.message());
             return fallback;
         }
