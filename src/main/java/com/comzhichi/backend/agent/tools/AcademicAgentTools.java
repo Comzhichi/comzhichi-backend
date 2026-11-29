@@ -455,6 +455,73 @@ public class AcademicAgentTools {
                 .toList();
     }
 
+    public record ChildAttendance(String groupCode, String date, String status, String observation) {}
+
+    public record ChildEvaluation(String groupCode, String date, String type, Integer score, String feedback) {}
+
+    public record ChildObservation(String groupCode, String date, String observation) {}
+
+    public record ChildDetails(String student, List<MyEnrollment> enrollments, List<ChildAttendance> attendances,
+                               List<ChildEvaluation> evaluations, List<ChildObservation> observations) {}
+
+    private Student findChild(Parent parent, String childName) {
+        String needle = childName == null ? "" : childName.trim().toLowerCase();
+        if (needle.isBlank()) {
+            throw new BusinessRuleException("Indica el nombre del hijo");
+        }
+        List<StudentParent> links = studentParentRepository.findByParentId(parent.getId()).stream()
+                .filter(l -> l.getStudent().getUser().getFullName().toLowerCase().contains(needle))
+                .toList();
+        if (links.isEmpty()) {
+            throw new AccessDeniedException("No encontré un estudiante vinculado a tu cuenta llamado " + childName);
+        }
+        if (links.size() > 1) {
+            throw new BusinessRuleException("Varios vinculados coinciden con " + childName + ". Pide el nombre completo.");
+        }
+        return links.get(0).getStudent();
+    }
+
+    @Tool(description = """
+            Devuelve el detalle de un hijo o representado vinculado al familiar autenticado: sus matrículas con horario,
+            cada asistencia con fecha, cada nota con fecha y tipo, y cada observación académica con fecha.
+            Úsala cuando el familiar pida el detalle, las notas, las asistencias u observaciones de su hijo.
+            """)
+    public ChildDetails getChildDetails(@ToolParam(description = "Nombre del hijo o representado") String childName) {
+        Parent parent = currentParent();
+        Student student = findChild(parent, childName);
+        List<Enrollment> enrollments = enrollmentRepository.findByStudentId(student.getId());
+
+        List<MyEnrollment> myEnrollments = enrollments.stream()
+                .map(e -> new MyEnrollment(
+                        e.getSection().getGroupCode(),
+                        e.getSection().getCourse().getName(),
+                        e.getSection().getCourse().getLevel(),
+                        e.getSection().getDayOfWeek() + " " + e.getSection().getStartTime() + "-" + e.getSection().getEndTime(),
+                        e.getStatus().name(),
+                        String.valueOf(e.getEnrollmentDate())))
+                .toList();
+
+        List<ChildAttendance> attendances = enrollments.stream()
+                .flatMap(e -> attendanceRepository.findByEnrollmentId(e.getId()).stream()
+                        .map(a -> new ChildAttendance(e.getSection().getGroupCode(), String.valueOf(a.getDate()),
+                                a.getStatus().name(), a.getObservation())))
+                .toList();
+
+        List<ChildEvaluation> evaluations = enrollments.stream()
+                .flatMap(e -> evaluationRepository.findByEnrollmentId(e.getId()).stream()
+                        .map(ev -> new ChildEvaluation(e.getSection().getGroupCode(), String.valueOf(ev.getDate()),
+                                String.valueOf(ev.getType()), ev.getScore(), ev.getFeedback())))
+                .toList();
+
+        List<ChildObservation> observations = enrollments.stream()
+                .flatMap(e -> academicObservationRepository.findByEnrollmentId(e.getId()).stream()
+                        .map(o -> new ChildObservation(e.getSection().getGroupCode(), String.valueOf(o.getDate()),
+                                o.getObservation())))
+                .toList();
+
+        return new ChildDetails(student.getUser().getFullName(), myEnrollments, attendances, evaluations, observations);
+    }
+
     // --- Docente: acciones sobre sus propios grupos ---
 
     public record TeacherGroup(String groupCode, String course, String level, String schedule, List<String> students) {}
