@@ -61,6 +61,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,6 +70,18 @@ import java.util.function.Function;
 @Component
 @RequiredArgsConstructor
 public class AcademicAgentTools {
+
+    // Normaliza lo que dicta la voz: "ing a1 a" o "ing_a1_a" -> "ING-A1-A"
+    static String normalizeCode(String code) {
+        if (code == null) return "";
+        return code.trim().toUpperCase().replaceAll("[\\s_]+", "-").replaceAll("-+", "-");
+    }
+
+    // Compara sin tildes ni mayúsculas: "Andrés" == "andres"
+    static String normalizeName(String name) {
+        if (name == null) return "";
+        return Normalizer.normalize(name.trim().toLowerCase(), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
 
     private final ParentRepository parentRepository;
     private final StudentParentRepository studentParentRepository;
@@ -344,7 +357,7 @@ public class AcademicAgentTools {
         }
 
         Section section = sectionRepository.findAll().stream()
-                .filter(s -> s.getGroupCode().equalsIgnoreCase(groupCode.trim()))
+                .filter(s -> normalizeCode(s.getGroupCode()).equals(normalizeCode(groupCode)))
                 .findFirst()
                 .orElse(null);
 
@@ -446,12 +459,12 @@ public class AcademicAgentTools {
     public List<ParentReportItem> getChildProgress(
             @ToolParam(description = "Nombre del hijo o representado") String childName) {
         Parent parent = currentParent();
-        String needle = childName == null ? "" : childName.trim().toLowerCase();
+        String needle = normalizeName(childName);
         if (needle.isBlank()) {
             throw new BusinessRuleException("Indica el nombre del hijo");
         }
         List<StudentParent> links = studentParentRepository.findByParentId(parent.getId()).stream()
-                .filter(l -> l.getStudent().getUser().getFullName().toLowerCase().contains(needle))
+                .filter(l -> normalizeName(l.getStudent().getUser().getFullName()).contains(needle))
                 .toList();
         if (links.isEmpty()) {
             throw new AccessDeniedException("No encontré un estudiante vinculado a tu cuenta llamado " + childName);
@@ -476,12 +489,12 @@ public class AcademicAgentTools {
                                List<ChildEvaluation> evaluations, List<ChildObservation> observations) {}
 
     private Student findChild(Parent parent, String childName) {
-        String needle = childName == null ? "" : childName.trim().toLowerCase();
+        String needle = normalizeName(childName);
         if (needle.isBlank()) {
             throw new BusinessRuleException("Indica el nombre del hijo");
         }
         List<StudentParent> links = studentParentRepository.findByParentId(parent.getId()).stream()
-                .filter(l -> l.getStudent().getUser().getFullName().toLowerCase().contains(needle))
+                .filter(l -> normalizeName(l.getStudent().getUser().getFullName()).contains(needle))
                 .toList();
         if (links.isEmpty()) {
             throw new AccessDeniedException("No encontré un estudiante vinculado a tu cuenta llamado " + childName);
@@ -558,17 +571,17 @@ public class AcademicAgentTools {
     private Section sectionByCode(String groupCode) {
         String code = groupCode == null ? "" : groupCode.trim();
         return sectionRepository.findAll().stream()
-                .filter(s -> s.getGroupCode().equalsIgnoreCase(code))
+                .filter(s -> normalizeCode(s.getGroupCode()).equals(normalizeCode(code)))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("No encontré el grupo " + code));
     }
 
     private <T> T uniqueMatch(List<T> items, Function<T, String> name, String needle, String what) {
-        String n = needle == null ? "" : needle.trim().toLowerCase();
+        String n = normalizeName(needle);
         if (n.isBlank()) {
             throw new BusinessRuleException("Indica el nombre " + what);
         }
-        List<T> matches = items.stream().filter(i -> name.apply(i).toLowerCase().contains(n)).toList();
+        List<T> matches = items.stream().filter(i -> normalizeName(name.apply(i)).contains(n)).toList();
         if (matches.isEmpty()) {
             throw new ResourceNotFoundException("No encontré " + what + " llamado " + needle);
         }
@@ -785,19 +798,19 @@ public class AcademicAgentTools {
     private Section ownedSection(Teacher teacher, String groupCode) {
         String code = groupCode == null ? "" : groupCode.trim();
         return sectionRepository.findByTeacherId(teacher.getId()).stream()
-                .filter(s -> s.getGroupCode().equalsIgnoreCase(code))
+                .filter(s -> normalizeCode(s.getGroupCode()).equals(normalizeCode(code)))
                 .findFirst()
                 .orElseThrow(() -> new AccessDeniedException("El grupo " + code + " no existe o no es tuyo"));
     }
 
     private Enrollment findStudentEnrollment(Section section, String studentName) {
-        String needle = studentName == null ? "" : studentName.trim().toLowerCase();
+        String needle = normalizeName(studentName);
         if (needle.isBlank()) {
             throw new BusinessRuleException("Indica el nombre del alumno");
         }
         List<Enrollment> matches = enrollmentRepository.findBySectionId(section.getId()).stream()
                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE)
-                .filter(e -> e.getStudent().getUser().getFullName().toLowerCase().contains(needle))
+                .filter(e -> normalizeName(e.getStudent().getUser().getFullName()).contains(needle))
                 .toList();
         if (matches.isEmpty()) {
             throw new ResourceNotFoundException("No encontré un alumno activo llamado " + studentName
