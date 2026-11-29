@@ -38,6 +38,11 @@ public class AgentConfig {
               los niveles registrados en ese idioma.
             - getGroupSummary: cuando un docente pida un resumen del desempeño de \
               un grupo o sección. Solo sus propios grupos.
+            - getMyEnrollments: cuando el estudiante pregunte en qué cursos está inscrito.
+            - getMyNotifications: cuando el usuario pregunte por sus avisos o notificaciones.
+            - markNotificationRead: cuando el usuario pida marcar un aviso como leído (usa el ID de getMyNotifications).
+            - Si el estudiante pide darse de baja o cambiarse de sección: NO tienes herramienta para eso. Dile que debe
+              contactar al coordinador de su centro. Si pide cambiar su contraseña: dile que lo haga desde su perfil.
             - getMyGroups: cuando el docente pregunte por sus grupos o alumnos.
             - getStudentRecords: cuando el docente pregunte por asistencia, notas u observaciones de un alumno.
             - registerAttendance, registerEvaluation, registerObservation, registerLevelResult: cuando el docente
