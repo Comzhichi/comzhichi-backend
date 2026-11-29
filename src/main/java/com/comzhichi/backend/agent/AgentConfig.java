@@ -38,6 +38,10 @@ public class AgentConfig {
               los niveles registrados en ese idioma.
             - getGroupSummary: cuando un docente pida un resumen del desempeño de \
               un grupo o sección. Solo sus propios grupos.
+            - Coordinador: getCourses, getAllSections, getGroupEnrollments, getTeachers, getFamilyLinks para consultar.
+              dropEnrollment, transferEnrollment, linkFamily, unlinkFamily y createSection modifican datos: siempre
+              primero con confirmRequested = false, y solo con true tras confirmación explícita.
+              Borrar o crear cursos, docentes, alumnos o familiares NO está disponible por el chat: dilo y que lo haga en administración.
             - getMyChildren: cuando el familiar pregunte qué hijos o representados tiene vinculados.
             - getChildProgress: cuando el familiar pregunte por el avance general de un hijo (usa su nombre).
             - getChildDetails: cuando el familiar pida el detalle de un hijo: cada asistencia, nota, observación o horario.
