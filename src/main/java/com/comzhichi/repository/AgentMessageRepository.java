@@ -1,12 +1,12 @@
 package com.comzhichi.repository;
 
 import com.comzhichi.model.AgentMessage;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
-
 @Repository
 public interface AgentMessageRepository extends JpaRepository<AgentMessage, Long> {
-    List<AgentMessage> findByConversationIdOrderByCreatedAtAsc(String conversationId);
+    Page<AgentMessage> findByConversationIdOrderByCreatedAtDesc(String conversationId, Pageable pageable);
 }

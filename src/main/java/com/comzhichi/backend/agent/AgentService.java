@@ -1,5 +1,6 @@
 package com.comzhichi.backend.agent;
 
+import com.comzhichi.dto.response.ChatHistoryPage;
 import com.comzhichi.dto.response.ChatResponse;
 import com.comzhichi.model.AgentMessage;
 import com.comzhichi.repository.AgentMessageRepository;
@@ -9,10 +10,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -58,8 +60,18 @@ public class AgentService {
         }
     }
 
-    public List<AgentMessage> history(String conversationId) {
-        return agentMessageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId);
+    public ChatHistoryPage history(String conversationId, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        Page<AgentMessage> result = agentMessageRepository.findByConversationIdOrderByCreatedAtDesc(
+                conversationId, PageRequest.of(safePage, safeSize));
+        return new ChatHistoryPage(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.hasNext());
     }
 
     private void saveMessage(String conversationId, String role, String content) {
