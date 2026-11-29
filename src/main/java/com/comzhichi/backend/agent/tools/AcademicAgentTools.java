@@ -44,7 +44,14 @@ import com.comzhichi.repository.EvaluationRepository;
 import com.comzhichi.repository.LevelEvaluationRepository;
 import com.comzhichi.repository.ParentRepository;
 import com.comzhichi.repository.StudentParentRepository;
+import com.comzhichi.repository.CourseRepository;
+import com.comzhichi.repository.CoordinatorRepository;
 import com.comzhichi.repository.StudentRepository;
+import com.comzhichi.service.StudentParentService;
+import com.comzhichi.dto.request.SectionRequestDTO;
+import com.comzhichi.dto.request.StudentParentRequestDTO;
+import com.comzhichi.model.Coordinator;
+import com.comzhichi.model.Course;
 import com.comzhichi.repository.TeacherRepository;
 import com.comzhichi.service.NotificationService;
 import com.comzhichi.dto.response.NotificationResponseDTO;
@@ -57,6 +64,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 @Component
 @RequiredArgsConstructor
@@ -80,6 +88,9 @@ public class AcademicAgentTools {
     private final LevelEvaluationService levelEvaluationService;
     private final StudentRepository studentRepository;
     private final NotificationService notificationService;
+    private final CourseRepository courseRepository;
+    private final CoordinatorRepository coordinatorRepository;
+    private final StudentParentService studentParentService;
 
     // --- Identidad del usuario autenticado ---
     @Tool(description = """
@@ -520,6 +531,239 @@ public class AcademicAgentTools {
                 .toList();
 
         return new ChildDetails(student.getUser().getFullName(), myEnrollments, attendances, evaluations, observations);
+    }
+
+    // --- Coordinador: gestión del centro ---
+
+    public record CourseInfo(String name, String language, String level) {}
+
+    public record SectionInfo(String groupCode, String course, String level, String schedule, String teacher,
+                              int availableVacancies, int totalVacancies) {}
+
+    public record GroupEnrollment(String student, String status, String enrollmentDate) {}
+
+    public record TeacherInfo(String name, String specialty, boolean active) {}
+
+    public record FamilyLink(String student, String parent, String relationship) {}
+
+    private Coordinator currentCoordinator() {
+        UserPrincipal principal = CurrentUser.getPrincipal();
+        if (principal == null || principal.getUser().getRole() != Role.COORDINATOR) {
+            throw new AccessDeniedException("Solo un coordinador puede usar esta acción");
+        }
+        return coordinatorRepository.findByUser_Id(principal.getUser().getId())
+                .orElseThrow(() -> new AccessDeniedException("No se encontró tu perfil de coordinador"));
+    }
+
+    private Section sectionByCode(String groupCode) {
+        String code = groupCode == null ? "" : groupCode.trim();
+        return sectionRepository.findAll().stream()
+                .filter(s -> s.getGroupCode().equalsIgnoreCase(code))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No encontré el grupo " + code));
+    }
+
+    private <T> T uniqueMatch(List<T> items, Function<T, String> name, String needle, String what) {
+        String n = needle == null ? "" : needle.trim().toLowerCase();
+        if (n.isBlank()) {
+            throw new BusinessRuleException("Indica el nombre " + what);
+        }
+        List<T> matches = items.stream().filter(i -> name.apply(i).toLowerCase().contains(n)).toList();
+        if (matches.isEmpty()) {
+            throw new ResourceNotFoundException("No encontré " + what + " llamado " + needle);
+        }
+        if (matches.size() > 1) {
+            throw new BusinessRuleException("Varios coinciden con " + needle + ": "
+                    + matches.stream().map(name).toList() + ". Pide el nombre completo.");
+        }
+        return matches.get(0);
+    }
+
+    @Tool(description = "Lista los cursos del centro con idioma y nivel. Úsala cuando el coordinador pregunte qué cursos hay.")
+    public List<CourseInfo> getCourses() {
+        currentCoordinator();
+        return courseRepository.findAll().stream()
+                .map(c -> new CourseInfo(c.getName(), c.getLanguage(), c.getLevel()))
+                .toList();
+    }
+
+    @Tool(description = """
+            Lista todas las secciones (grupos) con horario, docente y vacantes disponibles.
+            Úsala cuando el coordinador pregunte por grupos, horarios, docentes o vacantes.
+            """)
+    public List<SectionInfo> getAllSections() {
+        currentCoordinator();
+        return sectionRepository.findAll().stream()
+                .map(s -> new SectionInfo(
+                        s.getGroupCode(),
+                        s.getCourse().getName(),
+                        s.getCourse().getLevel(),
+                        s.getDayOfWeek() + " " + s.getStartTime() + "-" + s.getEndTime(),
+                        s.getTeacher() == null ? null : s.getTeacher().getUser().getFullName(),
+                        s.getAvailableVacancies(),
+                        s.getTotalVacancies()))
+                .toList();
+    }
+
+    @Tool(description = "Lista los alumnos de un grupo con su estado de matrícula. Úsala cuando pregunte quién está en un grupo.")
+    public List<GroupEnrollment> getGroupEnrollments(
+            @ToolParam(description = "Código del grupo, ej. ING-A1-A") String groupCode) {
+        currentCoordinator();
+        Section section = sectionByCode(groupCode);
+        return enrollmentRepository.findBySectionId(section.getId()).stream()
+                .map(e -> new GroupEnrollment(
+                        e.getStudent().getUser().getFullName(),
+                        e.getStatus().name(),
+                        String.valueOf(e.getEnrollmentDate())))
+                .toList();
+    }
+
+    @Tool(description = "Lista los docentes del centro con su especialidad y si están activos.")
+    public List<TeacherInfo> getTeachers() {
+        currentCoordinator();
+        return teacherRepository.findAll().stream()
+                .map(t -> new TeacherInfo(t.getUser().getFullName(), t.getSpecialty(), Boolean.TRUE.equals(t.getActive())))
+                .toList();
+    }
+
+    @Tool(description = "Lista los vínculos entre alumnos y familiares, con el parentesco de cada uno.")
+    public List<FamilyLink> getFamilyLinks() {
+        currentCoordinator();
+        return studentParentRepository.findAll().stream()
+                .map(l -> new FamilyLink(
+                        l.getStudent().getUser().getFullName(),
+                        l.getParent().getUser().getFullName(),
+                        l.getRelationship()))
+                .toList();
+    }
+
+    @Tool(description = """
+            Da de baja la matrícula de un alumno en un grupo.
+            Con confirmRequested = false pide confirmación. Con true la aplica.
+            """)
+    public String dropEnrollment(
+            @ToolParam(description = "Nombre del alumno") String studentName,
+            @ToolParam(description = "Código del grupo, ej. ING-A1-A") String groupCode,
+            @ToolParam(description = "false para pedir confirmación, true si el coordinador ya confirmó") boolean confirmRequested) {
+        currentCoordinator();
+        Section section = sectionByCode(groupCode);
+        Enrollment e = findStudentEnrollment(section, studentName);
+        String student = e.getStudent().getUser().getFullName();
+        if (!confirmRequested) {
+            return "CONFIRMATION_REQUIRED: Dar de baja a " + student + " del grupo " + section.getGroupCode()
+                    + ". Pide confirmación al coordinador.";
+        }
+        enrollmentService.drop(e.getId());
+        return "REGISTERED: Baja aplicada a " + student + " en " + section.getGroupCode() + ".";
+    }
+
+    @Tool(description = """
+            Transfiere a un alumno de un grupo a otro del mismo curso.
+            Con confirmRequested = false pide confirmación. Con true lo aplica.
+            """)
+    public String transferEnrollment(
+            @ToolParam(description = "Nombre del alumno") String studentName,
+            @ToolParam(description = "Código del grupo de origen") String fromGroupCode,
+            @ToolParam(description = "Código del grupo de destino") String toGroupCode,
+            @ToolParam(description = "false para pedir confirmación, true si el coordinador ya confirmó") boolean confirmRequested) {
+        currentCoordinator();
+        Section from = sectionByCode(fromGroupCode);
+        Section to = sectionByCode(toGroupCode);
+        Enrollment e = findStudentEnrollment(from, studentName);
+        String student = e.getStudent().getUser().getFullName();
+        if (!confirmRequested) {
+            return "CONFIRMATION_REQUIRED: Transferir a " + student + " de " + from.getGroupCode()
+                    + " a " + to.getGroupCode() + ". Pide confirmación al coordinador.";
+        }
+        enrollmentService.transfer(e.getId(), to.getId());
+        return "REGISTERED: " + student + " transferido de " + from.getGroupCode() + " a " + to.getGroupCode() + ".";
+    }
+
+    @Tool(description = """
+            Vincula a un familiar con un alumno, con el parentesco indicado.
+            Con confirmRequested = false pide confirmación. Con true lo guarda.
+            """)
+    public String linkFamily(
+            @ToolParam(description = "Nombre del alumno") String studentName,
+            @ToolParam(description = "Nombre del familiar") String parentName,
+            @ToolParam(description = "Parentesco, ej. Madre, Padre, Tutor") String relationship,
+            @ToolParam(description = "false para pedir confirmación, true si el coordinador ya confirmó") boolean confirmRequested) {
+        currentCoordinator();
+        Student student = uniqueMatch(studentRepository.findAll(), s -> s.getUser().getFullName(), studentName, "el alumno");
+        Parent parent = uniqueMatch(parentRepository.findAll(), p -> p.getUser().getFullName(), parentName, "el familiar");
+        if (!confirmRequested) {
+            return "CONFIRMATION_REQUIRED: Vincular a " + parent.getUser().getFullName() + " como " + relationship
+                    + " de " + student.getUser().getFullName() + ". Pide confirmación al coordinador.";
+        }
+        studentParentService.create(new StudentParentRequestDTO(student.getId(), parent.getId(), relationship, false));
+        return "REGISTERED: Vínculo guardado entre " + parent.getUser().getFullName() + " y "
+                + student.getUser().getFullName() + ".";
+    }
+
+    @Tool(description = """
+            Quita el vínculo entre un familiar y un alumno.
+            Con confirmRequested = false pide confirmación. Con true lo elimina.
+            """)
+    public String unlinkFamily(
+            @ToolParam(description = "Nombre del alumno") String studentName,
+            @ToolParam(description = "Nombre del familiar") String parentName,
+            @ToolParam(description = "false para pedir confirmación, true si el coordinador ya confirmó") boolean confirmRequested) {
+        currentCoordinator();
+        Student student = uniqueMatch(studentRepository.findAll(), s -> s.getUser().getFullName(), studentName, "el alumno");
+        Parent parent = uniqueMatch(parentRepository.findAll(), p -> p.getUser().getFullName(), parentName, "el familiar");
+        StudentParent link = studentParentRepository.findByParentId(parent.getId()).stream()
+                .filter(l -> l.getStudent().getId().equals(student.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No hay vínculo entre esos dos"));
+        if (!confirmRequested) {
+            return "CONFIRMATION_REQUIRED: Quitar el vínculo entre " + parent.getUser().getFullName() + " y "
+                    + student.getUser().getFullName() + ". Pide confirmación al coordinador.";
+        }
+        studentParentService.delete(link.getId());
+        return "REGISTERED: Vínculo eliminado.";
+    }
+
+    @Tool(description = """
+            Crea un grupo nuevo (sección) de un curso, con horario, aula, vacantes y docente opcional.
+            Con confirmRequested = false muestra el resumen y pide confirmación. Con true lo crea.
+            """)
+    public String createSection(
+            @ToolParam(description = "Código del grupo nuevo, ej. ING-A1-C") String groupCode,
+            @ToolParam(description = "Días en inglés separados por coma, ej. MONDAY,WEDNESDAY") String dayOfWeek,
+            @ToolParam(description = "Hora de inicio HH:mm, ej. 08:00") String startTime,
+            @ToolParam(description = "Hora de fin HH:mm, ej. 10:00") String endTime,
+            @ToolParam(description = "Aula, ej. Aula 101", required = false) String classroom,
+            @ToolParam(description = "Número total de vacantes") Integer totalVacancies,
+            @ToolParam(description = "Nombre del curso, ej. Inglés A1") String courseName,
+            @ToolParam(description = "Nivel del curso, ej. A1. Opcional si el nombre es único", required = false) String courseLevel,
+            @ToolParam(description = "Nombre del docente. Vacío si no tiene", required = false) String teacherName,
+            @ToolParam(description = "false para pedir confirmación, true si el coordinador ya confirmó") boolean confirmRequested) {
+        currentCoordinator();
+        if (totalVacancies == null || totalVacancies < 1) {
+            return "NOT_VALID: Las vacantes deben ser al menos 1.";
+        }
+        String cName = courseName == null ? "" : courseName.trim();
+        List<Course> courses = courseRepository.findAll().stream()
+                .filter(c -> c.getName().equalsIgnoreCase(cName))
+                .filter(c -> courseLevel == null || courseLevel.isBlank() || c.getLevel().equalsIgnoreCase(courseLevel.trim()))
+                .toList();
+        if (courses.size() != 1) {
+            throw new BusinessRuleException(courses.isEmpty()
+                    ? "No encontré el curso " + courseName + (courseLevel == null || courseLevel.isBlank() ? "" : " " + courseLevel)
+                    : "Hay varios cursos llamados " + courseName + ". Indica el nivel.");
+        }
+        Course course = courses.get(0);
+        Teacher teacher = (teacherName == null || teacherName.isBlank()) ? null
+                : uniqueMatch(teacherRepository.findAll(), t -> t.getUser().getFullName(), teacherName, "el docente");
+        String teacherText = teacher == null ? "sin docente" : teacher.getUser().getFullName();
+        if (!confirmRequested) {
+            return "CONFIRMATION_REQUIRED: Crear grupo " + groupCode + " de " + course.getName() + " (" + course.getLevel()
+                    + "), " + dayOfWeek + " " + startTime + "-" + endTime + ", " + totalVacancies + " vacantes, "
+                    + teacherText + ". Pide confirmación al coordinador.";
+        }
+        sectionService.create(new SectionRequestDTO(groupCode, dayOfWeek, startTime, endTime, classroom,
+                totalVacancies, totalVacancies, course.getId(), teacher == null ? null : teacher.getId()));
+        return "REGISTERED: Grupo " + groupCode + " creado.";
     }
 
     // --- Docente: acciones sobre sus propios grupos ---
