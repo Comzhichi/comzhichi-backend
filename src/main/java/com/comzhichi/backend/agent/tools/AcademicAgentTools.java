@@ -403,6 +403,58 @@ public class AcademicAgentTools {
                 total, active, attendanceRate, avgScore, observations);
     }
 
+    // --- Familiar: acciones sobre sus hijos vinculados ---
+
+    public record MyChild(String name, String relationship) {}
+
+    private Parent currentParent() {
+        UserPrincipal principal = CurrentUser.getPrincipal();
+        if (principal == null || principal.getUser().getRole() != Role.PARENT) {
+            throw new AccessDeniedException("Solo un familiar puede usar esta acción");
+        }
+        return parentRepository.findByUser_Id(principal.getUser().getId())
+                .orElseThrow(() -> new AccessDeniedException("No se encontró tu perfil de familiar"));
+    }
+
+    @Tool(description = """
+            Lista los estudiantes vinculados al familiar autenticado, con su parentesco.
+            Úsala cuando el familiar pregunte qué hijos o representados tiene vinculados.
+            """)
+    public List<MyChild> getMyChildren() {
+        Parent parent = currentParent();
+        return studentParentRepository.findByParentId(parent.getId()).stream()
+                .map(l -> new MyChild(l.getStudent().getUser().getFullName(), l.getRelationship()))
+                .toList();
+    }
+
+    @Tool(description = """
+            Devuelve el avance académico de un hijo o representado vinculado al familiar autenticado:
+            asistencias, inasistencias, promedio y resultado de nivel por curso.
+            Úsala cuando el familiar pregunte por el avance de un hijo específico.
+            """)
+    public List<ParentReportItem> getChildProgress(
+            @ToolParam(description = "Nombre del hijo o representado") String childName) {
+        Parent parent = currentParent();
+        String needle = childName == null ? "" : childName.trim().toLowerCase();
+        if (needle.isBlank()) {
+            throw new BusinessRuleException("Indica el nombre del hijo");
+        }
+        List<StudentParent> links = studentParentRepository.findByParentId(parent.getId()).stream()
+                .filter(l -> l.getStudent().getUser().getFullName().toLowerCase().contains(needle))
+                .toList();
+        if (links.isEmpty()) {
+            throw new AccessDeniedException("No encontré un estudiante vinculado a tu cuenta llamado " + childName);
+        }
+        if (links.size() > 1) {
+            throw new BusinessRuleException("Varios vinculados coinciden con " + childName + ". Pide el nombre completo.");
+        }
+        Student student = links.get(0).getStudent();
+        String name = student.getUser().getFullName();
+        return enrollmentRepository.findByStudentId(student.getId()).stream()
+                .map(e -> buildProgressItem(name, e))
+                .toList();
+    }
+
     // --- Docente: acciones sobre sus propios grupos ---
 
     public record TeacherGroup(String groupCode, String course, String level, String schedule, List<String> students) {}
