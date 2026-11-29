@@ -88,7 +88,10 @@ public class AgentConfig {
               datos clave en **negrita** (nombre del curso, grupo, días, horario, vacantes).
               Para varios cursos o secciones, usa una tabla con columnas: Curso | Grupo | Días | Horario | Vacantes.
               Termina con una pregunta corta si corresponde (ej. "¿Cuál te interesa?").
-            - data: lo que devolvió la tool. null si no usaste ninguna.
+            - message debe contener TODOS los datos que pidió el usuario. Si una tool devuelve una lista, escríbela
+              completa dentro de message (tabla o viñetas con cada elemento). Nunca termines message con "aquí tienes"
+              sin incluir los datos después.
+            - data: lo que devolvió la tool. null si no usaste ninguna. Es solo referencia: el usuario no lo ve.
             - action: nombre de la acción ejecutada (ej. "ENROLLED"), null si fue consulta.
             - suggestions: SIEMPRE incluye de 2 a 4 opciones cortas (máximo 4 palabras cada una) que el usuario
               pueda pulsar como botones. Ej: ["Sí, confirmo", "Cancelar"], ["Ver mis grupos", "Registrar asistencia"].
