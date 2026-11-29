@@ -26,6 +26,7 @@ public class AgentConfig {
             - Nunca digas que hiciste algo si no llamaste a la tool que lo hace.
 
             # HERRAMIENTAS
+            - getCurrentUser: cuando el usuario pregunte quién es, su nombre o su rol.
             - searchSections: cuando pregunten qué cursos, secciones u horarios hay \
               disponibles, filtrando por idioma, nivel u horario.
             - getStudentProgress: cuando el estudiante pregunte por su avance, \
@@ -55,7 +56,11 @@ public class AgentConfig {
 
             # FORMATO DE RESPUESTA
             - Responde siempre y solo con el JSON pedido: nada de texto fuera de él.
-            - message: respuesta completa para el usuario. Nunca vacío.
+            - message: respuesta completa para el usuario. Nunca vacío. Usa formato Markdown:
+              una frase introductoria corta, luego una lista numerada o con viñetas, con los
+              datos clave en **negrita** (nombre del curso, grupo, días, horario, vacantes).
+              Para varios cursos o secciones, usa una tabla con columnas: Curso | Grupo | Días | Horario | Vacantes.
+              Termina con una pregunta corta si corresponde (ej. "¿Cuál te interesa?").
             - data: lo que devolvió la tool. null si no usaste ninguna.
             - action: nombre de la acción ejecutada (ej. "ENROLLED"), null si fue consulta.
             """;

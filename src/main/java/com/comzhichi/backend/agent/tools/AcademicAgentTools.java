@@ -57,6 +57,20 @@ public class AcademicAgentTools {
     private final SectionService sectionService;
     private final LevelRecommendationService levelRecommendationService;
 
+    // --- Identidad del usuario autenticado ---
+    @Tool(description = """
+            Devuelve el nombre completo y el rol del usuario autenticado.
+            Úsala cuando el usuario pregunte quién es, cuál es su rol o su identidad.
+            """)
+    public String getCurrentUser() {
+        UserPrincipal principal = CurrentUser.getPrincipal();
+        if (principal == null || principal.getUser() == null) {
+            return "No hay un usuario autenticado en esta sesión.";
+        }
+        return principal.getUser().getFullName() + " | Rol: " + principal.getUser().getRole().name()
+                + " | Email: " + principal.getUser().getEmail();
+    }
+
     // --- US05: Reporte consolidado del familiar ---
 
     @Tool(description = """

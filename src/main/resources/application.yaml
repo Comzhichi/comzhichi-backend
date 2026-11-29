@@ -33,22 +33,21 @@ spring:
 
   sql:
     init:
-      mode: always
+      mode: never
       data-locations: classpath:data.sql
 
   ai:
     openai:
       api-key: ${AI_API_KEY}
-      base-url: https://generativelanguage.googleapis.com/v1beta/openai
+      base-url: https://api.openai.com/v1
       chat:
         options:
-          model: gemini-3.8-flash
+          model: gpt-4o-mini
           temperature: 0
-          thinking:
-            type: disabled
+          max-tokens: 600
 
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 jwt:
   secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
@@ -62,7 +61,7 @@ springdoc:
 
 app:
   cors:
-    allowed-origins: "http://localhost:4200,http://127.0.0.1:4200"
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
   security:
     jwt-secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
     jwt-expiration-minutes: 60
