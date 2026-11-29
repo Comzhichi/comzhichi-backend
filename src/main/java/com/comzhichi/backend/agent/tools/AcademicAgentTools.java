@@ -781,7 +781,8 @@ public class AcademicAgentTools {
 
     // --- Docente: acciones sobre sus propios grupos ---
 
-    public record TeacherGroup(String groupCode, String course, String level, String schedule, List<String> students) {}
+    public record TeacherGroup(String groupCode, String course, String level, String schedule,
+                               int availableVacancies, int totalVacancies, List<String> students) {}
 
     public record StudentRecords(String student, String groupCode, int attendancePresent, int attendanceTotal,
                                  Double averageScore, List<String> observations, String levelResult) {}
@@ -829,8 +830,8 @@ public class AcademicAgentTools {
     }
 
     @Tool(description = """
-            Lista los grupos que dicta el docente autenticado, con los alumnos activos de cada uno.
-            Úsala cuando el docente pregunte por sus grupos o alumnos, o para conocer los nombres exactos antes de registrar algo.
+            Lista los grupos que dicta el docente autenticado, con horario, vacantes disponibles y total, y los alumnos activos de cada uno.
+            Úsala cuando el docente pregunte por sus grupos, alumnos, horarios o vacantes, o para conocer los nombres exactos antes de registrar algo.
             """)
     public List<TeacherGroup> getMyGroups() {
         Teacher teacher = currentTeacher();
@@ -840,6 +841,8 @@ public class AcademicAgentTools {
                         s.getCourse().getName(),
                         s.getCourse().getLevel(),
                         s.getDayOfWeek() + " " + s.getStartTime() + "-" + s.getEndTime(),
+                        s.getAvailableVacancies(),
+                        s.getTotalVacancies(),
                         enrollmentRepository.findBySectionId(s.getId()).stream()
                                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE)
                                 .map(e -> e.getStudent().getUser().getFullName())
