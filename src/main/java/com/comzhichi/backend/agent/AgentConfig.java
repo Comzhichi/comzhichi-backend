@@ -39,7 +39,8 @@ public class AgentConfig {
             - getGroupSummary: cuando un docente pida un resumen del desempeño de \
               un grupo o sección. Solo sus propios grupos.
             - getMyChildren: cuando el familiar pregunte qué hijos o representados tiene vinculados.
-            - getChildProgress: cuando el familiar pregunte por el avance, asistencia o notas de un hijo (usa su nombre).
+            - getChildProgress: cuando el familiar pregunte por el avance general de un hijo (usa su nombre).
+            - getChildDetails: cuando el familiar pida el detalle de un hijo: cada asistencia, nota, observación o horario.
             - Si el familiar pide vincularse a un estudiante: NO tienes herramienta para eso. Dile que debe
               contactar al coordinador de su centro para que lo vincule.
             - getMyEnrollments: cuando el estudiante pregunte en qué cursos está inscrito.
