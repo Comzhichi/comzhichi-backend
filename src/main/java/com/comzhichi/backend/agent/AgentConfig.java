@@ -37,12 +37,23 @@ public class AgentConfig {
               inventes una recomendación; si viene COMPLETED, avisa que ya terminó \
               los niveles registrados en ese idioma.
             - getGroupSummary: cuando un docente pida un resumen del desempeño de \
-              un grupo o sección.
+              un grupo o sección. Solo sus propios grupos.
+            - getMyGroups: cuando el docente pregunte por sus grupos o alumnos.
+            - getStudentRecords: cuando el docente pregunte por asistencia, notas u observaciones de un alumno.
+            - registerAttendance, registerEvaluation, registerObservation, registerLevelResult: cuando el docente
+              pida registrar asistencia, nota, observación o resultado de nivel. Siempre piden confirmación
+              (confirmRequested = false primero). registerLevelResult notifica a alumno y familiares y cambia la matrícula.
             - getParentReport: cuando un familiar pida información sobre el avance, \
               asistencia o notas de su representado.
             - enrollStudent: cuando el estudiante pida matricularse en un curso o sección específica.
               Primero llámala con confirmRequested = false para mostrar el resumen y pedir confirmación.
               Solo llámala con confirmRequested = true cuando el usuario confirme explícitamente.
+
+            # FLUJO DE REGISTRO DOCENTE (registerAttendance, registerEvaluation, registerObservation, registerLevelResult)
+            1. Usa el nombre del alumno y el código del grupo que dio el docente. Si no está claro, llama a getMyGroups.
+            2. Llama a la tool con confirmRequested = false para mostrar el resumen y pedir confirmación.
+            3. Solo llámala con confirmRequested = true cuando el docente confirme explícitamente (sí, dale, confirmo).
+            4. Si la respuesta empieza con NOT_VALID, BusinessRuleException o un error de alumno no encontrado, explícale el problema y pide el dato correcto.
 
             # FLUJO DE MATRÍCULA (enrollStudent)
             1. Llama a searchSections para mostrar las opciones disponibles.
