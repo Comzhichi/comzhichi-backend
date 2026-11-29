@@ -44,7 +44,10 @@ import com.comzhichi.repository.EvaluationRepository;
 import com.comzhichi.repository.LevelEvaluationRepository;
 import com.comzhichi.repository.ParentRepository;
 import com.comzhichi.repository.StudentParentRepository;
+import com.comzhichi.repository.StudentRepository;
 import com.comzhichi.repository.TeacherRepository;
+import com.comzhichi.service.NotificationService;
+import com.comzhichi.dto.response.NotificationResponseDTO;
 import com.comzhichi.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.tool.annotation.Tool;
@@ -75,6 +78,8 @@ public class AcademicAgentTools {
     private final EvaluationService evaluationService;
     private final AcademicObservationService academicObservationService;
     private final LevelEvaluationService levelEvaluationService;
+    private final StudentRepository studentRepository;
+    private final NotificationService notificationService;
 
     // --- Identidad del usuario autenticado ---
     @Tool(description = """
@@ -205,9 +210,92 @@ public class AcademicAgentTools {
                 .toList();
     }
 
-    @Tool(description = "Devuelve el avance académico del estudiante autenticado por idioma.")
-    public String getStudentProgress() {
-        return "{}";
+    @Tool(description = """
+            Devuelve el avance académico del estudiante autenticado por curso: asistencias, inasistencias,
+            promedio de notas y resultado de nivel. Úsala cuando pregunte por su avance, historial o nivel actual.
+            """)
+    public List<ParentReportItem> getStudentProgress() {
+        Student student = currentStudent();
+        String name = student.getUser().getFullName();
+        return enrollmentRepository.findByStudentId(student.getId()).stream()
+                .map(e -> buildProgressItem(name, e))
+                .toList();
+    }
+
+    private ParentReportItem buildProgressItem(String name, Enrollment e) {
+        var course = e.getSection().getCourse();
+        List<Attendance> attendances = attendanceRepository.findByEnrollmentId(e.getId());
+        int totalAtt = attendances.size();
+        int absences = (int) attendances.stream().filter(a -> a.getStatus() == AttendanceStatus.ABSENT).count();
+        double absencePct = totalAtt == 0 ? 0.0 : (absences * 100.0 / totalAtt);
+        List<Evaluation> evals = evaluationRepository.findByEnrollmentId(e.getId());
+        Double avgScore = evals.isEmpty() ? null
+                : evals.stream().mapToInt(Evaluation::getScore).average().orElse(0.0);
+        List<LevelEvaluation> levels = levelEvaluationRepository.findByEnrollmentId(e.getId());
+        String levelResult = levels.isEmpty() ? null
+                : levels.stream().anyMatch(le -> le.getResult() == LevelEvaluationResult.APPROVED) ? "APPROVED"
+                : levels.get(levels.size() - 1).getResult().name();
+        return new ParentReportItem(name, course.getLanguage(), course.getName(), course.getLevel(),
+                e.getStatus().name(), e.getEnrollmentDate(), levelResult, totalAtt, absences, absencePct, avgScore);
+    }
+
+    public record MyEnrollment(String groupCode, String course, String level, String schedule, String status, String enrollmentDate) {}
+
+    @Tool(description = """
+            Lista las matrículas del estudiante autenticado con curso, grupo, horario y estado.
+            Úsala cuando pregunte en qué cursos está inscrito o qué tiene activo.
+            """)
+    public List<MyEnrollment> getMyEnrollments() {
+        Student student = currentStudent();
+        return enrollmentRepository.findByStudentId(student.getId()).stream()
+                .map(e -> new MyEnrollment(
+                        e.getSection().getGroupCode(),
+                        e.getSection().getCourse().getName(),
+                        e.getSection().getCourse().getLevel(),
+                        e.getSection().getDayOfWeek() + " " + e.getSection().getStartTime() + "-" + e.getSection().getEndTime(),
+                        e.getStatus().name(),
+                        String.valueOf(e.getEnrollmentDate())))
+                .toList();
+    }
+
+    @Tool(description = """
+            Devuelve las notificaciones del usuario autenticado (avisos y resultados).
+            Úsala cuando pregunte por sus avisos, notificaciones o novedades.
+            """)
+    public List<NotificationResponseDTO> getMyNotifications() {
+        return notificationService.findByUser(currentUserId());
+    }
+
+    @Tool(description = """
+            Marca como leída una notificación del usuario autenticado por su ID.
+            Úsala cuando pida marcar un aviso como leído. Solo funciona con sus propias notificaciones.
+            """)
+    public String markNotificationRead(
+            @ToolParam(description = "ID de la notificación, obtenido con getMyNotifications") Long notificationId) {
+        boolean owned = notificationService.findByUser(currentUserId()).stream()
+                .anyMatch(n -> notificationId != null && notificationId.equals(n.id()));
+        if (!owned) {
+            throw new AccessDeniedException("Esa notificación no existe o no es tuya");
+        }
+        notificationService.markAsRead(notificationId);
+        return "REGISTERED: Notificación " + notificationId + " marcada como leída.";
+    }
+
+    private Long currentUserId() {
+        UserPrincipal principal = CurrentUser.getPrincipal();
+        if (principal == null) {
+            throw new AccessDeniedException("Debes iniciar sesión");
+        }
+        return principal.getUser().getId();
+    }
+
+    private Student currentStudent() {
+        UserPrincipal principal = CurrentUser.getPrincipal();
+        if (principal == null || principal.getUser().getRole() != Role.STUDENT) {
+            throw new AccessDeniedException("Solo un estudiante puede usar esta acción");
+        }
+        return studentRepository.findByUser_Id(principal.getUser().getId())
+                .orElseThrow(() -> new AccessDeniedException("No se encontró tu perfil de estudiante"));
     }
 
     // US27: recomienda el siguiente curso. La regla vive en LevelRecommendationService.
