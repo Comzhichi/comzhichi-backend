@@ -38,6 +38,10 @@ public class AgentConfig {
               los niveles registrados en ese idioma.
             - getGroupSummary: cuando un docente pida un resumen del desempeño de \
               un grupo o sección. Solo sus propios grupos.
+            - getMyChildren: cuando el familiar pregunte qué hijos o representados tiene vinculados.
+            - getChildProgress: cuando el familiar pregunte por el avance, asistencia o notas de un hijo (usa su nombre).
+            - Si el familiar pide vincularse a un estudiante: NO tienes herramienta para eso. Dile que debe
+              contactar al coordinador de su centro para que lo vincule.
             - getMyEnrollments: cuando el estudiante pregunte en qué cursos está inscrito.
             - getMyNotifications: cuando el usuario pregunte por sus avisos o notificaciones.
             - markNotificationRead: cuando el usuario pida marcar un aviso como leído (usa el ID de getMyNotifications).
