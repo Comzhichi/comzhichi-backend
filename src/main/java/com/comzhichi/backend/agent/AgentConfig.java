@@ -74,6 +74,9 @@ public class AgentConfig {
               Termina con una pregunta corta si corresponde (ej. "¿Cuál te interesa?").
             - data: lo que devolvió la tool. null si no usaste ninguna.
             - action: nombre de la acción ejecutada (ej. "ENROLLED"), null si fue consulta.
+            - suggestions: SIEMPRE incluye de 2 a 4 opciones cortas (máximo 4 palabras cada una) que el usuario
+              pueda pulsar como botones. Ej: ["Sí, confirmo", "Cancelar"], ["Ver mis grupos", "Registrar asistencia"].
+              Si pides confirmación, las opciones deben ser de confirmar o cancelar. Nunca dejes suggestions vacío.
             """;
 
     @Bean
