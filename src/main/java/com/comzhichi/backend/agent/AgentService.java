@@ -4,6 +4,8 @@ import com.comzhichi.dto.response.ChatHistoryPage;
 import com.comzhichi.dto.response.ChatResponse;
 import com.comzhichi.model.AgentMessage;
 import com.comzhichi.repository.AgentMessageRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +17,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -41,12 +46,7 @@ public class AgentService {
             if (cleaned.isEmpty()) {
                 response = new ChatResponse("No se obtuvo respuesta del asistente.", null, null);
             } else {
-                try {
-                    response = objectMapper.readValue(cleaned, ChatResponse.class);
-                } catch (Exception parseEx) {
-                    System.err.println(">>> JSON parse error: " + parseEx.getMessage());
-                    response = new ChatResponse(cleaned, null, null);
-                }
+                response = parseResponse(cleaned);
             }
             saveMessage(conversationId, "assistant", response.message());
             return response;
@@ -59,6 +59,36 @@ public class AgentService {
                     List.of("Intentar de nuevo"));
             saveMessage(conversationId, "assistant", fallback.message());
             return fallback;
+        }
+    }
+
+    private ChatResponse parseResponse(String text) {
+        try {
+            JsonNode node = objectMapper.readTree(text);
+            if (!node.isObject() || !node.has("message")) {
+                return new ChatResponse(text, null, null, List.of());
+            }
+            String message = node.path("message").asText();
+            String action = node.hasNonNull("action") ? node.get("action").asText() : null;
+            List<String> suggestions = node.path("suggestions").isArray()
+                    ? objectMapper.convertValue(node.path("suggestions"), new TypeReference<List<String>>() {})
+                    : List.of();
+            Object data = node.hasNonNull("data") ? objectMapper.convertValue(node.get("data"), Object.class) : null;
+            if (data == null) {
+                Map<String, Object> extra = new LinkedHashMap<>();
+                Iterator<String> names = node.fieldNames();
+                while (names.hasNext()) {
+                    String name = names.next();
+                    if (!List.of("message", "data", "action", "suggestions").contains(name)) {
+                        extra.put(name, objectMapper.convertValue(node.get(name), Object.class));
+                    }
+                }
+                data = extra.isEmpty() ? null : extra;
+            }
+            return new ChatResponse(message, data, action, suggestions);
+        } catch (Exception ex) {
+            System.err.println(">>> JSON parse error: " + ex.getMessage());
+            return new ChatResponse(text, null, null, List.of());
         }
     }
 
