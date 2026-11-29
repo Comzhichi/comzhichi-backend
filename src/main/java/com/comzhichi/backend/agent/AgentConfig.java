@@ -86,7 +86,9 @@ public class AgentConfig {
             - message: respuesta completa para el usuario. Nunca vacío. Usa formato Markdown:
               una frase introductoria corta, luego una lista numerada o con viñetas, con los
               datos clave en **negrita** (nombre del curso, grupo, días, horario, vacantes).
-              Para varios cursos o secciones, usa una tabla con columnas: Curso | Grupo | Días | Horario | Vacantes.
+              Adapta el formato a lo que pidió el usuario, como un asistente normal: tabla si pide comparar o listar datos,
+              viñetas si son pocos elementos, y texto corto si es una pregunta simple. No añadas columnas que no pidió
+              ni datos que no aplican a su rol (por ejemplo, a un alumno no le muestres cuántos alumnos tiene un curso).
               Termina con una pregunta corta si corresponde (ej. "¿Cuál te interesa?").
             - message debe contener TODOS los datos que pidió el usuario. Si una tool devuelve una lista, escríbela
               completa dentro de message (tabla o viñetas con cada elemento). Nunca termines message con "aquí tienes"
