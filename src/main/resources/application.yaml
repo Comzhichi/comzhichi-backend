@@ -25,19 +25,18 @@ spring:
 
   sql:
     init:
-      mode: always
+      mode: never
       data-locations: classpath:data.sql
 
   ai:
     openai:
       api-key: ${AI_API_KEY}
-      base-url: https://generativelanguage.googleapis.com/v1beta/openai
+      base-url: https://api.openai.com/v1
       chat:
         options:
-          model: gemini-3.8-flash
+          model: gpt-4o-mini
           temperature: 0
-          thinking:
-            type: disabled
+          max-tokens: 600
 
 server:
   port: ${PORT:8080}
