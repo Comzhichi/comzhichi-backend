@@ -4,6 +4,7 @@ import com.comzhichi.dto.response.ChatHistoryPage;
 import com.comzhichi.dto.response.ChatResponse;
 import com.comzhichi.model.AgentMessage;
 import com.comzhichi.repository.AgentMessageRepository;
+import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,7 +29,8 @@ public class AgentService {
 
     private final ChatClient chatClient;
     private final AgentMessageRepository agentMessageRepository;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .configure(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature(), true);
 
     // conversationId = email del usuario (del JWT): cada usuario tiene su propia memoria
     public ChatResponse chat(String conversationId, String message) {
@@ -63,10 +65,17 @@ public class AgentService {
     }
 
     private ChatResponse parseResponse(String text) {
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+        String json = start >= 0 && end > start ? text.substring(start, end + 1) : text;
         try {
-            JsonNode node = objectMapper.readTree(text);
-            if (!node.isObject() || !node.has("message")) {
+            JsonNode node = objectMapper.readTree(json);
+            if (!node.isObject()) {
                 return new ChatResponse(text, null, null, List.of());
+            }
+            if (!node.has("message")) {
+                System.err.println(">>> JSON sin campo message: " + json);
+                return fallbackResponse();
             }
             String message = node.path("message").asText();
             String action = node.hasNonNull("action") ? node.get("action").asText() : null;
@@ -88,8 +97,19 @@ public class AgentService {
             return new ChatResponse(message, data, action, suggestions);
         } catch (Exception ex) {
             System.err.println(">>> JSON parse error: " + ex.getMessage());
+            if (start >= 0) {
+                return fallbackResponse();
+            }
             return new ChatResponse(text, null, null, List.of());
         }
+    }
+
+    private ChatResponse fallbackResponse() {
+        return new ChatResponse(
+                "No pude procesar la respuesta del asistente. Intenta de nuevo.",
+                null,
+                null,
+                List.of("Intentar de nuevo"));
     }
 
     public ChatHistoryPage history(String conversationId, int page, int size) {
